@@ -117,6 +117,9 @@
   .hidden { display: none !important; }
   </style>
   <link rel="stylesheet" href="mobile-fixes.css">
+<link rel="stylesheet" href="responsive-fix.css">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
 <script>
@@ -208,6 +211,9 @@
       // people who actively want an account see a Login/Sign Up option here.
       document.getElementById('dashboardContent').classList.add('hidden');
       document.getElementById('guestGate').classList.remove('hidden');
+      // Logged-out visitors should see "Log in", not "Log out"
+      const _lo = document.querySelector('.nav-right .nav-btn');
+      if (_lo) { const a = document.createElement('a'); a.href = 'login.html'; a.className = _lo.className; a.textContent = 'Log in'; _lo.replaceWith(a); }
       document.body.classList.remove('auth-pending');
       return;
     }

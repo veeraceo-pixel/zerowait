@@ -62,6 +62,9 @@ textarea{resize:vertical;min-height:60px;}
   .auth-wrapper{padding:0 .8rem 4rem;}
 }
 </style>
+<link rel="stylesheet" href="responsive-fix.css">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
 
@@ -234,8 +237,8 @@ function addRow(icon='🏥', name='', wait=15, capacity=2) {
   capEl.type='number'; capEl.min='1'; capEl.value=capacity;
   // Visually flag pre-filled rows so staff know to update them
   if (wait > 0) {
-    tr.style.background = '#fffbeb';
-    tr.title = 'Sample wait time — please update before going live';
+    row.style.background = '#fffbeb';
+    row.title = 'Sample wait time — please update before going live';
   }
   capEl.className='dept-cap';
 

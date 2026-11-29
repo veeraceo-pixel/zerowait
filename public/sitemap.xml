@@ -186,4 +186,7 @@
     <priority>0.2</priority>
   </url>
 
+  <url><loc>https://skipqs.com/article-why-queues-feel-longer.html</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://skipqs.com/article-reduce-waiting-room-stress.html</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://skipqs.com/article-from-walk-ins-to-digital-queues.html</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
 </urlset>

@@ -5,7 +5,7 @@
    ============================================================ */
 
 // SW_VERSION drives cache naming — bump ONLY this string to invalidate all caches
-const SW_VERSION  = 'skipqs-sw-v2';
+const SW_VERSION  = 'skipqs-sw-v3';
 const CACHE_NAME  = `skipqs-cache-${SW_VERSION}`;  // tied to SW_VERSION — never out of sync
 
 // Core shell — extend this list as new critical pages are added

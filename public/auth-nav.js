@@ -19,7 +19,7 @@
   const CACHE_KEY = 'sq_role_cache';
 
   /* ── Logout handler string — defined ONCE, reused everywhere ─── */
-  const LOGOUT_FN = "(async()=>{await window.sb.auth.signOut();window.location.href='index.html';})()";
+  const LOGOUT_FN = "(async()=>{try{sessionStorage.removeItem('sq_role_cache');}catch(e){}await window.sb.auth.signOut();window.location.href='index.html';})()";
 
 
   /* ── XSS sanitiser ──────────────────────────────────────────────
@@ -38,9 +38,13 @@
 
   /* ── Role lookup (cached) ───────────────────────────────────── */
   async function getRoleInfo(userId) {
+    // Cache is keyed by user id so one account's role can never leak to another
     const cached = sessionStorage.getItem(CACHE_KEY);
     if (cached) {
-      try { return JSON.parse(cached); } catch { /* fall through */ }
+      try {
+        const c = JSON.parse(cached);
+        if (c && c.uid === userId && c.info) return c.info;
+      } catch { /* fall through */ }
     }
 
     // Use user_id column only — this is the canonical FK to auth.users.
@@ -69,7 +73,7 @@
       };
     }
 
-    sessionStorage.setItem(CACHE_KEY, JSON.stringify(info));
+    sessionStorage.setItem(CACHE_KEY, JSON.stringify({ uid: userId, info }));
     return info;
   }
 
