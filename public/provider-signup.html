@@ -33,6 +33,7 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--primary);}
 .group{display:flex;flex-direction:column;gap:.4rem;}
 label{font-size:.85rem;font-weight:600;}
 input,select,textarea{padding:.85rem 1rem;border-radius:12px;border:1.5px solid var(--border);font-family:inherit;font-size:.95rem;width:100%;}
+input[type=checkbox],input[type=radio]{width:auto;padding:0;border-radius:4px;flex-shrink:0;}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);}
 
 .geo{display:flex;gap:.6rem;align-items:flex-start;}
@@ -629,19 +630,18 @@ function downloadSampleCsv(e) {
 
 async function checkEmailExists(email) {
   const msgEl = document.getElementById('emailExistsMsg');
-  if (!msgEl || !email || !email.includes('@')) { if(msgEl) msgEl.style.display='none'; return; }
-  // Supabase returns an error on signInWithOtp if the email isn't registered,
-  // but we can't call that non-destructively. Instead, attempt signInWithPassword
-  // with a dummy password — if the error is 'Invalid login credentials' the account
-  // EXISTS (wrong password); if it's 'Email not confirmed' it also exists.
-  // Any other outcome means the email is free.
-  const { error } = await sb.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: '__check_only__' });
-  const emailTaken = error && (
-    /invalid login credentials/i.test(error.message) ||
-    /email not confirmed/i.test(error.message) ||
-    /user already registered/i.test(error.message)
-  );
-  msgEl.style.display = emailTaken ? 'block' : 'none';
+  if (!msgEl) return;
+  email = (email || '').trim().toLowerCase();
+  if (!email.includes('@')) { msgEl.style.display = 'none'; return; }
+  // NOTE: the old version probed signInWithPassword with a dummy password and treated
+  // "Invalid login credentials" as "account exists". Supabase returns that same message
+  // for emails that do NOT exist (to prevent account enumeration), so EVERY email was
+  // flagged. We now only warn when a business is genuinely registered with this email;
+  // auth-level duplicates are caught by signUp() on submit.
+  try {
+    const { data } = await sb.from('providers').select('id').ilike('email', email).limit(1);
+    msgEl.style.display = (data && data.length) ? 'block' : 'none';
+  } catch (e) { msgEl.style.display = 'none'; }
 }
 
 function checkPasswordStrength(pw) {
@@ -745,7 +745,17 @@ async function register() {
 
     // 2. Create auth account
     const { data: authData, error: authErr } = await sb.auth.signUp({ email, password });
-    if (authErr) throw authErr;
+    if (authErr) {
+      if (/already registered|already been registered/i.test(authErr.message)) {
+        document.getElementById('emailExistsMsg').style.display = 'block';
+        throw new Error('An account with this email already exists. Please sign in instead.');
+      }
+      throw authErr;
+    }
+    if (authData?.user && Array.isArray(authData.user.identities) && authData.user.identities.length === 0) {
+      document.getElementById('emailExistsMsg').style.display = 'block';
+      throw new Error('An account with this email already exists. Please sign in instead.');
+    }
     if (!authData || !authData.user) {
       showSuccess('✅ Account created! Check your email to confirm, then sign in.');
       resetBtn(); return;
