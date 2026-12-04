@@ -79,7 +79,7 @@
     @keyframes qbPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.7)}}
 
     /* ── HEADER ── */
-    header{background:var(--primary);padding:0;position:sticky;top:0;z-index:1000;box-shadow:0 2px 12px rgba(0,0,0,.25);}
+    header{background:var(--primary);padding:0;position:sticky;top:var(--qb-h,0px);z-index:1000;box-shadow:0 2px 12px rgba(0,0,0,.25);}
     .header-inner{display:flex;align-items:center;gap:16px;padding:13px 20px;max-width:1280px;margin:0 auto;}
     .logo{font-size:1.5rem;font-weight:800;color:var(--accent);text-decoration:none;letter-spacing:-1px;flex-shrink:0;}
     .logo span{color:var(--accent2);}
@@ -282,7 +282,7 @@
     .idx-hamburger.open span:nth-child(1){transform:translateY(7.5px) rotate(45deg);}
     .idx-hamburger.open span:nth-child(2){opacity:0;}
     .idx-hamburger.open span:nth-child(3){transform:translateY(-7.5px) rotate(-45deg);}
-    .idx-mobile-dropdown{display:none;position:fixed;top:56px;left:0;right:0;background:var(--primary);z-index:998;border-top:1px solid rgba(255,255,255,.1);box-shadow:0 8px 24px rgba(0,0,0,.45);padding:.8rem 1.4rem 1.2rem;}
+    .idx-mobile-dropdown{display:none;position:fixed;top:calc(56px + var(--qb-h,0px));left:0;right:0;background:var(--primary);z-index:998;border-top:1px solid rgba(255,255,255,.1);box-shadow:0 8px 24px rgba(0,0,0,.45);padding:.8rem 1.4rem 1.2rem;}
     .idx-mobile-dropdown.open{display:block;}
     .idx-mobile-dropdown a{display:block;padding:.65rem 0;color:rgba(255,255,255,.8);text-decoration:none;font-size:.95rem;font-weight:600;border-bottom:1px solid rgba(255,255,255,.07);}
     .idx-mobile-dropdown a:hover{color:white;}
@@ -824,15 +824,8 @@
   }
 
   function getRemainingWaitMins() {
-    // Read remaining time from the live timer on the banner
-    const timerEl = document.getElementById('qbTimerVal');
-    if (!timerEl) return 0;
-    const text = timerEl.textContent; // format: "MM:SS"
-    const parts = text.split(':');
-    if (parts.length === 2) {
-      return Math.ceil((parseInt(parts[0]||0) * 60 + parseInt(parts[1]||0)) / 60);
-    }
-    return 0;
+    if (!timerTarget) return 0;
+    return Math.ceil(Math.max(0, timerTarget - Date.now()) / 60000);
   }
 
   function showTravelInfo(provLat, provLng) {
@@ -881,90 +874,186 @@
     }, () => {}, { timeout: 6000, maximumAge: 60000 });
   }
 
-  async function checkActiveQueue(userId) {
-    const { data: qRows } = await sb.from('queues')
-      .select('id, status, service_duration, department_id, provider_id, joined_at')
-      .eq('user_id', userId).in('status', ['waiting', 'serving']).limit(1);
-    if (!qRows?.length) { hideBanner(); return; }
-    const q = qRows[0];
-    activeQueueEntry = q;
-    const { data: prov } = await sb.from('providers')
-      .select('business_name,id,is_hospital,category,lat,lng').eq('id', q.provider_id).maybeSingle();
-    let deptName = '', waitMins = q.service_duration || 15;
-    if (q.department_id) {
-      const { data: dept } = await sb.from('departments').select('name,wait_minutes').eq('id', q.department_id).maybeSingle();
-      if (dept) { deptName = dept.name; waitMins = dept.wait_minutes || waitMins; }
-    }
-    const bizName = prov?.business_name || 'Your Queue';
-    const isHosp  = prov && (prov.is_hospital || prov.category === 'Hospital');
-    const detailHref = prov ? (isHosp ? `hospital-detail.html?id=${prov.id}` : `business-detail.html?id=${prov.id}`) : 'dashboard.html';
-    document.getElementById('qbTitle').textContent = bizName + (deptName ? ' — ' + deptName : '');
-    document.getElementById('qbSub').textContent = q.status === 'serving' ? '🔔 You are being served now!' : 'You are in the queue';
-    document.getElementById('qbViewBtn').href = detailHref;
+  // Keep the sticky header directly under the banner (no overlap)
+  function syncBannerOffset() {
+    const b = document.getElementById('queueBanner');
+    const h = b && b.style.display !== 'none' ? b.offsetHeight : 0;
+    document.documentElement.style.setProperty('--qb-h', h + 'px');
+  }
+  window.addEventListener('resize', syncBannerOffset);
 
-    // Show distance + travel info if provider has coordinates
-    if (prov?.lat && prov?.lng) {
-      showTravelInfo(parseFloat(prov.lat), parseFloat(prov.lng));
-      // Refresh every 60 seconds so "leave in X min" stays accurate
-      if (window._travelInterval) clearInterval(window._travelInterval);
-      window._travelInterval = setInterval(() => {
-        if (prov?.lat && prov?.lng) showTravelInfo(parseFloat(prov.lat), parseFloat(prov.lng));
-      }, 60000);
-    }
+  let bannerChannels = [];
+  let bannerCtx = null;       // { q, prov, deptWaitMins, bizName, deptName }
+  let recalcTimer = null;
 
-    const joinedAt      = q.joined_at ? new Date(q.joined_at).getTime() : Date.now();
-    const totalSecs     = waitMins * 60;
-    const elapsedSecs   = Math.floor((Date.now() - joinedAt) / 1000);
-    const remainingSecs = Math.max(0, totalSecs - elapsedSecs);
-    startTimerFromSecs(remainingSecs);
-    document.getElementById('queueBanner').style.display = 'block';
-    setupQueueNotif(bizName, deptName, waitMins, q.status);
-    if (q.department_id) {
-      sb.channel('banner-dept-' + q.department_id)
-        .on('postgres_changes', {event:'UPDATE', schema:'public', table:'departments', filter:`id=eq.${q.department_id}`}, p => resetTimer(p.new.wait_minutes || 0))
-        .subscribe();
-    }
-    sb.channel('banner-queue-' + q.id)
-      .on('postgres_changes', {event:'UPDATE', schema:'public', table:'queues', filter:`id=eq.${q.id}`}, p => {
-        if (['completed','cancelled','no_show'].includes(p.new.status)) {
-          hideBanner(); clearQueueNotif(); queueNotifActive = false;
-          if (window._travelInterval) clearInterval(window._travelInterval);
-          document.removeEventListener('visibilitychange', onVisibilityChange);
-        } else if (p.new.status === 'serving') {
-          document.getElementById('qbSub').textContent = '🔔 You are being served now!';
-          updateQueueNotifState(lastQueueState.bizName, lastQueueState.deptName, 0, 'serving');
-          pushQueueNotif();
+  // Position-aware wait (same maths as dashboard.html so both always agree):
+  // sum the service time of everyone ahead of me, divided by parallel slots.
+  async function computeWaitMins(ctx) {
+    const { q, prov, deptWaitMins } = ctx;
+    if (q.status === 'serving') return 0;
+    const capacity = Math.max(1, prov?.capacity || 1);
+    let waitMins = null;
+    const { data: rows, error } = await sb.from('queues')
+      .select('id,joined_at,service_duration,status')
+      .eq('provider_id', q.provider_id)
+      .in('status', ['waiting', 'serving'])
+      .order('joined_at', { ascending: true });
+    if (!error && rows) {
+      const idx = rows.findIndex(r => r.id === q.id);
+      if (idx >= 0) {
+        const ahead = rows.slice(0, idx);
+        waitMins = idx === 0 ? 0 :
+          Math.ceil(ahead.reduce((t, r) => t + (Number(r.service_duration) || 15), 0) / capacity);
+        const posEl = document.getElementById('qbSub');
+        if (posEl && q.status !== 'serving') {
+          posEl.textContent = idx === 0 ? 'You are next!' : `Position ${idx + 1} in the queue`;
         }
-      }).subscribe();
+      }
+    }
+    if (waitMins === null) {
+      // Couldn't read the queue: fall back to the ticket's own estimate
+      waitMins = q.estimated_time
+        ? Math.max(0, Math.ceil((new Date(q.estimated_time).getTime() - Date.now()) / 60000))
+        : (q.service_duration || 15);
+    }
+    // Staff-set department override (emergency / slowdown) wins if larger
+    if (deptWaitMins != null && deptWaitMins > waitMins) waitMins = deptWaitMins;
+    return waitMins;
   }
 
-  function startTimerFromSecs(secs) {
+  async function recalcBanner() {
+    if (!bannerCtx) return;
+    const mins = await computeWaitMins(bannerCtx);
+    if (!bannerCtx) return; // banner closed while we were fetching
+    startTimerToTarget(Date.now() + mins * 60000);
+    if (lastQueueState.bizName) {
+      updateQueueNotifState(lastQueueState.bizName, lastQueueState.deptName, mins, bannerCtx.q.status);
+    }
+  }
+  // Many realtime events can arrive at once — coalesce into one recalculation
+  function scheduleRecalc() {
+    clearTimeout(recalcTimer);
+    recalcTimer = setTimeout(recalcBanner, 400);
+  }
+
+  async function checkActiveQueue(userId) {
+    try {
+      const { data: qRows, error: qErr } = await sb.from('queues')
+        .select('id, status, service_duration, department_id, provider_id, joined_at, estimated_time')
+        .eq('user_id', userId).in('status', ['waiting', 'serving'])
+        .order('joined_at', { ascending: false }).limit(1);
+      if (qErr) console.warn('[skipQs] banner: queue lookup failed', qErr);
+      if (!qRows?.length) { hideBanner(); return; }
+      const q = qRows[0];
+      activeQueueEntry = q;
+
+      const { data: prov } = await sb.from('providers')
+        .select('business_name,id,is_hospital,category,lat,lng,capacity').eq('id', q.provider_id).maybeSingle();
+      let deptName = '', deptWaitMins = null;
+      if (q.department_id) {
+        const { data: dept } = await sb.from('departments').select('name,wait_minutes').eq('id', q.department_id).maybeSingle();
+        if (dept) { deptName = dept.name; deptWaitMins = dept.wait_minutes; }
+      }
+      const bizName = prov?.business_name || 'Your Queue';
+      const isHosp  = prov && (prov.is_hospital || prov.category === 'Hospital');
+      const detailHref = prov ? (isHosp ? `hospital-detail.html?id=${prov.id}` : `business-detail.html?id=${prov.id}`) : 'dashboard.html';
+      document.getElementById('qbTitle').textContent = bizName + (deptName ? ' — ' + deptName : '');
+      document.getElementById('qbSub').textContent = q.status === 'serving' ? '🔔 You are being served now!' : 'You are in the queue';
+      document.getElementById('qbViewBtn').href = detailHref;
+
+      bannerCtx = { q, prov, deptWaitMins, bizName, deptName };
+      await recalcBanner();
+      document.getElementById('queueBanner').style.display = 'block';
+      syncBannerOffset();
+      if (window.ResizeObserver) new ResizeObserver(syncBannerOffset).observe(document.getElementById('queueBanner'));
+      setupQueueNotif(bizName, deptName, Math.ceil(getRemainingWaitMins()), q.status);
+
+      // Travel / "leave now" hint
+      if (prov?.lat && prov?.lng) {
+        const plat = parseFloat(prov.lat), plng = parseFloat(prov.lng);
+        showTravelInfo(plat, plng);
+        if (window._travelInterval) clearInterval(window._travelInterval);
+        window._travelInterval = setInterval(() => showTravelInfo(plat, plng), 60000);
+      }
+
+      // ── Realtime: anything that changes MY wait recalculates the timer ──
+      bannerChannels.push(
+        sb.channel('banner-queue-' + q.id)
+          .on('postgres_changes', {event:'UPDATE', schema:'public', table:'queues', filter:`id=eq.${q.id}`}, p => {
+            if (['completed','cancelled','no_show'].includes(p.new.status)) {
+              hideBanner();
+            } else {
+              q.status = p.new.status;
+              q.estimated_time = p.new.estimated_time;
+              if (p.new.status === 'serving') {
+                document.getElementById('qbSub').textContent = '🔔 You are being served now!';
+                pushQueueNotif();
+              }
+              scheduleRecalc();
+            }
+          }).subscribe(),
+        // someone ahead of me joined / left / finished
+        sb.channel('banner-prov-queue-' + q.provider_id)
+          .on('postgres_changes', {event:'*', schema:'public', table:'queues', filter:`provider_id=eq.${q.provider_id}`}, scheduleRecalc)
+          .subscribe(),
+        // staff changed capacity / wait override
+        sb.channel('banner-prov-' + q.provider_id)
+          .on('postgres_changes', {event:'UPDATE', schema:'public', table:'providers', filter:`id=eq.${q.provider_id}`}, p => {
+            if (bannerCtx?.prov) bannerCtx.prov.capacity = p.new.capacity || bannerCtx.prov.capacity;
+            scheduleRecalc();
+          }).subscribe()
+      );
+      if (q.department_id) {
+        bannerChannels.push(
+          sb.channel('banner-dept-' + q.department_id)
+            .on('postgres_changes', {event:'UPDATE', schema:'public', table:'departments', filter:`id=eq.${q.department_id}`}, p => {
+              if (bannerCtx) bannerCtx.deptWaitMins = p.new.wait_minutes;
+              scheduleRecalc();
+            }).subscribe()
+        );
+      }
+    } catch (err) {
+      console.error('[skipQs] banner failed', err);
+    }
+  }
+
+  // Count down to an absolute timestamp, so background-tab throttling or a
+  // phone sleeping can never make the clock drift.
+  let timerTarget = null;
+  function startTimerToTarget(targetMs) {
+    timerTarget = targetMs;
     if (timerInterval) clearInterval(timerInterval);
-    secs = Math.max(0, secs);
-    renderTimer(secs);
-    timerInterval = setInterval(() => { if (secs > 0) secs--; renderTimer(secs); }, 1000);
+    tickTimer();
+    timerInterval = setInterval(tickTimer, 1000);
   }
-  function startTimer(minutes) {
-    // Used by resetTimer when staff updates dept wait_minutes (fresh countdown from now)
-    startTimerFromSecs(Math.round(minutes * 60));
+  function tickTimer() {
+    renderTimer(timerTarget ? Math.max(0, Math.ceil((timerTarget - Date.now()) / 1000)) : 0);
   }
-  function resetTimer(minutes) {
-    // Staff changed the wait time — treat as a fresh countdown from now
-    startTimer(minutes);
-    if (lastQueueState.bizName) updateQueueNotifState(lastQueueState.bizName, lastQueueState.deptName, minutes, lastQueueState.status);
-  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && timerTarget) tickTimer(); });
+
   function renderTimer(secs) {
-    const m = Math.floor(secs / 60), s = secs % 60;
-    document.getElementById('qbTimerVal').textContent = String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+    const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+    const pad = n => String(n).padStart(2, '0');
+    document.getElementById('qbTimerVal').textContent = h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
   }
   function hideBanner() {
     document.getElementById('queueBanner').style.display = 'none';
+    syncBannerOffset();
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
-    activeQueueEntry = null;
+    if (window._travelInterval) { clearInterval(window._travelInterval); window._travelInterval = null; }
+    clearTimeout(recalcTimer);
+    bannerChannels.forEach(c => { try { sb.removeChannel(c); } catch (e) {} });
+    bannerChannels = [];
+    timerTarget = null; bannerCtx = null; activeQueueEntry = null;
+    if (queueNotifActive) {
+      clearQueueNotif(); queueNotifActive = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
   }
   async function leaveQueue() {
     if (!activeQueueEntry || !confirm('Leave this queue?')) return;
-    await sb.from('queues').update({ status: 'cancelled' }).eq('id', activeQueueEntry.id);
+    const { error } = await sb.from('queues').update({ status: 'cancelled' }).eq('id', activeQueueEntry.id);
+    if (error) { alert('Could not leave the queue. Please try again.'); return; }
     hideBanner();
   }
 
@@ -1200,13 +1289,21 @@
   }
 
   async function setupQueueNotif(bizName, deptName, waitMins, status) {
-    if (!('Notification' in window) || !swReg) return;
     lastQueueState = { bizName, deptName, waitMins, status };
-    if (!queueNotifActive) {
-      const perm = await Notification.requestPermission().catch(() => 'denied');
-      if (perm !== 'granted') return;
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || queueNotifActive) return;
+    try { swReg = swReg || await navigator.serviceWorker.ready; } catch (e) { return; }
+    const enable = () => {
       queueNotifActive = true;
       document.addEventListener('visibilitychange', onVisibilityChange);
+    };
+    if (Notification.permission === 'granted') { enable(); return; }
+    if (Notification.permission === 'default') {
+      // Browsers ignore permission prompts that aren't tied to a tap/click
+      const ask = async () => {
+        const perm = await Notification.requestPermission().catch(() => 'denied');
+        if (perm === 'granted' && bannerCtx && !queueNotifActive) enable();
+      };
+      document.addEventListener('click', ask, { once: true });
     }
   }
   function onVisibilityChange() { if (document.hidden) pushQueueNotif(); else clearQueueNotif(); }

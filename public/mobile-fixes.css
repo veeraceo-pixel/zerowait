@@ -78,8 +78,8 @@ img, video, iframe {
     font-size: .82rem;
   }
 
-  /* Active queue card — hide on mobile (sticky banner replaces it) */
-  .active-queue-card { display: none !important; }
+  /* Active queue card stays visible on mobile: the sticky timer banner only
+     exists on index.html, so hiding this left the dashboard with no timer. */
 
   /* Queue history cards */
   .queue-card {
