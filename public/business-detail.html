@@ -481,11 +481,11 @@ async function confirmJoin() {
       business_name:    provider.business_name,
       customer_name:    name,
       customer_phone:   phone,
+      selected_service: pendingDept.name,
       service_duration: pendingDept.avg_consult_minutes || 15,
       status:           'waiting',
       joined_at:        new Date().toISOString(),
-      estimated_time:   new Date(Date.now() + etaMinutes * 60000).toISOString(),
-      ...(pendingDept._legacy ? { selected_service: pendingDept.name } : {})
+      estimated_time:   new Date(Date.now() + etaMinutes * 60000).toISOString()
     }).select('id, tracking_token').single();
 
     if (error) {

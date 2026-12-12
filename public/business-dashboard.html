@@ -236,6 +236,10 @@ async function init() {
     .maybeSingle();
 
   if (error) { toast('Failed to load: ' + error.message, 'error'); return; }
+  if (prov && (prov.is_hospital || prov.category === 'Hospital')) {
+    window.location.replace('hospital-dashboard.html');
+    return;
+  }
   if (!prov) {
     document.getElementById('content').innerHTML = `
       <div class="empty">

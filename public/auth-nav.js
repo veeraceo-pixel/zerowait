@@ -47,12 +47,15 @@
       } catch { /* fall through */ }
     }
 
-    // Use user_id column only — this is the canonical FK to auth.users.
-    // The old .or(user_id,id) pattern was redundant and fragile.
+    // Support both provider schemas used in this project:
+    // * newer installs store the auth user id in providers.id
+    // * older installs keep it in providers.user_id
+    // Checking both prevents providers from being misclassified as customers
+    // on pages that rely on this shared nav helper.
     const { data } = await window.sb
       .from('providers')
       .select('is_hospital, category')
-      .eq('user_id', userId)
+      .or(`user_id.eq.${userId},id.eq.${userId}`)
       .maybeSingle();
 
     let info;

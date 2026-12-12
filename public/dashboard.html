@@ -248,9 +248,10 @@
       .select('id,status,provider_id,department_id,service_duration,joined_at')
       .eq('user_id', currentUserId)
       .in('status',['waiting','serving'])
+      .order('joined_at', { ascending: false })
       .limit(1);
 
-    if (!rows || !rows.length) { area.innerHTML=''; return; }
+    if (!rows || !rows.length) { clearActiveQueueUi(); return; }
     const q = rows[0];
 
     // Fetch provider (include lat/lng for travel alert, capacity for position math)
@@ -306,10 +307,9 @@
     // ── REALTIME: my own queue row (status changes: serving / completed / cancelled)
     sb.channel('dash-queue-' + q.id)
       .on('postgres_changes',{event:'UPDATE',schema:'public',table:'queues',filter:`id=eq.${q.id}`}, async payload => {
+        q.status = payload.new.status;
         if (['completed','cancelled','no_show'].includes(payload.new.status)) {
-          area.innerHTML = '';
-          if (timerInterval) clearInterval(timerInterval);
-          if (travelCheckInterval) clearInterval(travelCheckInterval);
+          clearActiveQueueUi();
           loadTab(currentTab);
         } else if (payload.new.status === 'serving') {
           const el = document.getElementById('aqStatus');
@@ -409,9 +409,15 @@
     const queue = ahead || [];
     const myIdx = queue.findIndex(r => r.id === q.id);
 
+    if (myIdx < 0) {
+      clearActiveQueueUi();
+      loadTab(currentTab);
+      return;
+    }
+
     let waitMins;
 
-    if (myIdx <= 0) {
+    if (myIdx === 0) {
       // We're first (or only) in line — next to be served
       waitMins = 0;
     } else {
@@ -452,6 +458,15 @@
     if (timerInterval) clearInterval(timerInterval);
     const el = document.getElementById('aqTimerVal');
     if (el) el.textContent = '✓';
+  }
+
+  function clearActiveQueueUi() {
+    const area = document.getElementById('activeQueueArea');
+    if (area) area.innerHTML = '';
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    if (travelCheckInterval) { clearInterval(travelCheckInterval); travelCheckInterval = null; }
+    const banner = document.getElementById('leaveBanner');
+    if (banner) banner.style.display = 'none';
   }
 
   function renderTimerVal(secs) {
@@ -499,8 +514,7 @@
       toast('You have left the queue ✓');
     }
 
-    document.getElementById('activeQueueArea').innerHTML = '';
-    if (timerInterval) clearInterval(timerInterval);
+    clearActiveQueueUi();
     loadTab(currentTab);
   }
 
