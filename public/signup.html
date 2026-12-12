@@ -344,11 +344,24 @@
   async function resendOTP() {
     const link = document.getElementById('resendLink');
     if (link.style.pointerEvents === 'none') return;
-    await sb.auth.signInWithOtp({ email: storedEmail, options: { shouldCreateUser: true } });
-    boxes.forEach(b => { b.value=''; b.style.borderColor=''; });
     hideOTPError();
-    boxes[0].focus();
-    startResendTimer(60);
+    try {
+      const { error } = await sb.auth.signInWithOtp({
+        email: storedEmail,
+        options: {
+          shouldCreateUser: true,
+          channel: 'email',
+          data: { display_name: storedName }
+        }
+      });
+      if (error) throw error;
+      boxes.forEach(b => { b.value=''; b.style.borderColor=''; });
+      boxes[0].focus();
+      startResendTimer(60);
+    } catch (err) {
+      console.error('[skipQs] resend OTP failed:', err);
+      showOTPError(err?.message || 'Could not resend the code. Please try again.');
+    }
   }
 
   function startResendTimer(secs) {

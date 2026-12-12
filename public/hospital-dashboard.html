@@ -324,8 +324,7 @@ async function init() {
 
   const { data: prov, error } = await sb.from('providers')
     .select('*')
-    .or(`user_id.eq.${uid},id.eq.${uid}`)
-    .or('is_hospital.eq.true,category.eq.Hospital')
+    .eq('id', anyProv.id)
     .maybeSingle();
 
   if (error) { toast('Failed to load: ' + error.message, 'error'); return; }

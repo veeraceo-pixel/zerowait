@@ -738,6 +738,7 @@ async function register() {
   document.getElementById('btnText').textContent = 'Creating your account…';
 
   let uid = null;
+  let providerRowId = null;
   try {
     // 1. Check duplicate email
     const { data: existing } = await sb.from('providers').select('id').eq('email', email).maybeSingle();
@@ -760,7 +761,23 @@ async function register() {
       showSuccess('✅ Account created! Check your email to confirm, then sign in.');
       resetBtn(); return;
     }
-    uid = authData.user.id;
+
+    // If email confirmation is enabled, signUp can return a user with no session.
+    // In that state any RLS-protected insert/upload below would fail because
+    // auth.uid() is null, so we either establish a session or stop cleanly.
+    let session = authData.session || null;
+    if (!session) {
+      const { data: signInData, error: signInErr } = await sb.auth.signInWithPassword({ email, password });
+      if (signInErr) {
+        showSuccess('✅ Account created! Check your email to confirm, then sign in to finish setup.');
+        resetBtn();
+        return;
+      }
+      session = signInData.session;
+    }
+
+    uid = session?.user?.id || authData.user.id;
+    providerRowId = uid;
 
     document.getElementById('btnText').textContent = 'Saving business profile…';
 
@@ -779,18 +796,44 @@ async function register() {
 
     // 4. Insert provider row
     document.getElementById('btnText').textContent = 'Saving business profile…';
-    const { error: provErr } = await sb.from('providers').insert({
-      id: uid, email, business_name: bizName, category, phone, address, lat, lng,
-      capacity, is_open: true, current_wait_mins: 0, people_in_line: 0,
-      menu_image_url: menuImageUrl, created_at: new Date().toISOString()
-    });
-    if (provErr) throw provErr;
+    const providerBase = {
+      email,
+      business_name: bizName,
+      category,
+      phone,
+      address,
+      lat,
+      lng,
+      capacity,
+      is_open: true,
+      current_wait_mins: 0,
+      people_in_line: 0,
+      menu_image_url: menuImageUrl,
+      created_at: new Date().toISOString()
+    };
+
+    let providerInsert = await sb.from('providers')
+      .insert({ id: uid, ...providerBase })
+      .select('id')
+      .single();
+
+    const provMsg = providerInsert.error?.message || '';
+    if (providerInsert.error && /user_id/i.test(provMsg)) {
+      providerRowId = crypto.randomUUID();
+      providerInsert = await sb.from('providers')
+        .insert({ id: providerRowId, user_id: uid, ...providerBase })
+        .select('id')
+        .single();
+    }
+
+    if (providerInsert.error) throw providerInsert.error;
+    providerRowId = providerInsert.data?.id || providerRowId || uid;
 
     // 5. Insert services
     if (allServices.length) {
       document.getElementById('btnText').textContent = 'Saving services…';
       const { error: svcErr } = await sb.from('services').insert(
-        allServices.map(s => ({ provider_id: uid, name: s.name, duration: s.duration, price: s.price }))
+        allServices.map(s => ({ provider_id: providerRowId, name: s.name, duration: s.duration, price: s.price }))
       );
       if (svcErr) throw svcErr;
     }

@@ -258,6 +258,23 @@ function renderCard() {
     return;
   }
 
+  if (status === 'cancelled' || status === 'no_show') {
+    const endedTitle = status === 'cancelled' ? 'Queue closed' : 'Marked as missed';
+    const endedSub = status === 'cancelled'
+      ? 'This ticket is no longer active. If you still need help, please rejoin the queue.'
+      : 'This ticket is no longer active. Please speak to staff if you still need assistance.';
+    body.innerHTML = `
+      <div class="done-banner">
+        <div class="done-icon">ℹ️</div>
+        <div class="done-title">${endedTitle}</div>
+        <div class="done-sub">${endedSub}</div>
+      </div>`;
+    document.getElementById('cardFooter').textContent = 'Queue inactive · ' + new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    if (channel1) sb.removeChannel(channel1);
+    if (channel2) sb.removeChannel(channel2);
+    return;
+  }
+
   if (status === 'serving') {
     body.innerHTML = `
       <div class="status-badge serving">● YOU'RE BEING SEEN</div>

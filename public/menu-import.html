@@ -244,7 +244,10 @@ let rowCounter = 0;
   const { data: { session: s } } = await sb.auth.getSession();
   if (!s) { window.location.href = 'login.html'; return; }
   session = s;
-  const { data: prov } = await sb.from('providers').select('id,business_name').eq('user_id', s.user.id).maybeSingle();
+  const { data: prov } = await sb.from('providers')
+    .select('id,business_name')
+    .or(`user_id.eq.${s.user.id},id.eq.${s.user.id}`)
+    .maybeSingle();
   if (!prov) { window.location.href = 'provider-dashboard.html'; return; }
   providerId = prov.id;
 })();

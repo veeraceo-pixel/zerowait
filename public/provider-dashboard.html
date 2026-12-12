@@ -505,7 +505,7 @@ function closeSidebar() {
 /* ═══════════════════════════════════════════════
    STATE
 ═══════════════════════════════════════════════ */
-let curUid, currentCapacity = 1, cfg = null;
+let curUid, authUserId = null, currentCapacity = 1, cfg = null;
 let departments = [], queueCounts = {}, editId = null;
 let queueChannel, providerChannel, svcChannel;
 
@@ -516,6 +516,7 @@ sb.auth.getSession().then(async ({ data: { session } }) => {
   if (!session) { sessionStorage.setItem('loginReason', 'access your provider dashboard'); window.location.href = 'login.html'; return; }
     document.body.classList.remove('auth-pending'); // auth confirmed — show page
   const authUid = session.user.id;
+  authUserId = authUid;
 
   // Guard: if this user is NOT a provider, send them to the customer dashboard
   const { data: provCheck } = await sb
@@ -562,9 +563,9 @@ async function loadProviderData() {
   const { data, error } = await sb.from('providers')
     .select('*').eq('id', curUid).maybeSingle();
   if (error || !data) {
-    // Fallback: try user_id match
+    // Fallback: try the auth-user foreign key when the provider row id differs
     const { data: d2 } = await sb.from('providers')
-      .select('*').eq('user_id', curUid).maybeSingle();
+      .select('*').eq('user_id', authUserId || curUid).maybeSingle();
     if (d2) { applyProviderData(d2); setupManageSection(d2); } 
     else { toast('Could not load provider data', 'error'); }
     return;

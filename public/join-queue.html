@@ -112,7 +112,7 @@
     if (session) { btn.textContent = 'Dashboard'; btn.href = 'dashboard.html'; }
   });
 
-  window.onload = () => {
+  window.onload = async () => {
     if (!providerId) {
       // Hide the entire join form so it's not confusingly rendered alongside the error
       const joinSection = document.getElementById('joinSection');
@@ -120,10 +120,11 @@
       showError('No business ID found in the URL. Please scan a QR code or use a valid link. <a href="index.html" style="color:#dc2626;font-weight:700;text-decoration:underline;">Go to homepage →</a>');
       return;
     }
-    fetchBusiness();
-    fetchServices();
-    previewQueue();
-    resumeGuestQueueIfAny();
+    const ok = await fetchBusiness();
+    if (!ok) return;
+    await fetchServices();
+    await previewQueue();
+    await resumeGuestQueueIfAny();
   };
 
   async function resumeGuestQueueIfAny() {
@@ -144,8 +145,17 @@
   }
 
   async function fetchBusiness() {
-    const { data } = await sb.from('providers').select('business_name').eq('id', providerId).single();
-    if (data) { businessName = data.business_name; document.getElementById('bizName').textContent = businessName; }
+    const { data, error } = await sb.from('providers').select('business_name').eq('id', providerId).maybeSingle();
+    if (error || !data) {
+      document.getElementById('bizName').textContent = 'Business not found';
+      document.getElementById('joinSection').classList.add('hidden');
+      document.getElementById('statusSection').classList.add('hidden');
+      showError('This queue link is invalid or no longer available. <a href="index.html" style="color:#dc2626;font-weight:700;text-decoration:underline;">Go to homepage →</a>');
+      return false;
+    }
+    businessName = data.business_name;
+    document.getElementById('bizName').textContent = businessName;
+    return true;
   }
 
   async function fetchServices() {
@@ -381,12 +391,17 @@
 
     if (myIndex === -1) {
       // Check if completed
-      const { data: mine } = await sb.from('queues').select('status').eq('id', myQueueId).single();
-      if (mine?.status === 'completed') {
+      const { data: mine } = await sb.from('queues').select('status').eq('id', myQueueId).maybeSingle();
+      if (mine && ['completed', 'cancelled', 'no_show'].includes(mine.status)) {
+        sessionStorage.removeItem('skipqs_guest_queue_' + providerId);
+        const title = mine.status === 'completed' ? 'All done! 🎉' : 'This queue is no longer active';
+        const sub = mine.status === 'completed'
+          ? 'Thank you for using skipQs.'
+          : 'Your booking was closed, so this live tracker has stopped updating.';
         document.getElementById('statusSection').innerHTML = `
           <div style="padding:2rem;text-align:center;">
-            <h2 style="color:#059669;font-size:2rem;">All done! 🎉</h2>
-            <p style="color:#64748b;margin-top:.5rem;">Thank you for using skipQs.</p>
+            <h2 style="color:#059669;font-size:2rem;">${title}</h2>
+            <p style="color:#64748b;margin-top:.5rem;">${sub}</p>
             <button onclick="location.reload()" class="btn" style="margin-top:1.5rem;">New Booking</button>
           </div>`;
         if (queueChannel) sb.removeChannel(queueChannel);

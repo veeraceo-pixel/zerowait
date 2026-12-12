@@ -100,7 +100,7 @@ main{padding:1.6rem 0 4rem;}
       <a href="hospitals.html" class="back">← All hospitals</a>
       <div class="spacer"></div>
       <a href="login.html" class="btn btn-ghost" id="loginBtn">Login</a>
-      <a href="my-queues.html" class="btn btn-primary" id="myQueuesBtn" style="display:none;">My Queues</a>
+      <a href="dashboard.html" class="btn btn-primary" id="myQueuesBtn" style="display:none;">My Queues</a>
     </div>
   </div>
 </header>
@@ -181,6 +181,9 @@ async function init() {
   if (!hospitalId) {
     document.getElementById('heroContent').innerHTML = `<h1>Hospital not found</h1><a href="hospitals.html" class="btn btn-primary" style="margin-top:1rem;">Browse hospitals</a>`;
     document.getElementById('deptGrid').innerHTML = '';
+    document.querySelectorAll('.section-bar, main').forEach(el => {
+      if (el) el.style.display = 'none';
+    });
     return;
   }
 
@@ -220,6 +223,9 @@ async function loadProvider() {
   if (error || !data) {
     document.getElementById('heroContent').innerHTML = `<h1>Hospital not found</h1><a href="hospitals.html" class="btn btn-primary" style="margin-top:1rem;display:inline-block;">Browse all hospitals</a>`;
     document.getElementById('deptGrid').innerHTML='';
+    document.querySelectorAll('.section-bar, main').forEach(el => {
+      if (el) el.style.display = 'none';
+    });
     return;
   }
   provider = data;
