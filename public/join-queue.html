@@ -301,6 +301,13 @@
     const currentWait = parseInt(document.getElementById('estWait').textContent) || 0;
 
     const deptId = boxes[0].dataset.dept || null;
+    const generatedTrackingToken = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+          const r = Math.random() * 16 | 0;
+          const v = c === 'x' ? r : ((r & 0x3) | 0x8);
+          return v.toString(16);
+        });
 
     const { data: newRow, error } = await sb.from('queues').insert({
       user_id:          userId,
@@ -312,6 +319,7 @@
       selected_service: svcNames,
       service_duration: totalDur,
       status:           'waiting',
+      tracking_token:   generatedTrackingToken,
       joined_at:        new Date().toISOString(),
       estimated_time:   new Date(Date.now() + currentWait * 60000).toISOString()
     }).select().single();
@@ -332,7 +340,7 @@
       sessionStorage.setItem('skipqs_guest_queue_' + providerId, newRow.id);
     }
 
-    startLiveTracking(newRow.id, svcNames, newRow.tracking_token, userId);
+    startLiveTracking(newRow.id, svcNames, newRow.tracking_token || generatedTrackingToken, userId);
   }
 
   function copyTrackLink() {
