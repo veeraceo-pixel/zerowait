@@ -146,11 +146,14 @@
     const logoutLink = document.getElementById('logoutLink');
 
     if (dashBtn && loginLink && logoutLink) {
-      // Show "My Queues" pill (reuse #loginLink which already has pill class)
-      loginLink.textContent = dashLabel;
-      loginLink.href        = dashUrl;
+      // On the homepage, use the dedicated #dashBtn for Dashboard/My Queues
+      // so page-specific scripts and the shared nav helper agree.
+      dashBtn.textContent = dashLabel;
+      dashBtn.href        = dashUrl;
+      dashBtn.style.cssText = 'display:inline-flex;background:#23e5db;color:#002f34;padding:8px 18px;border-radius:50px;font-weight:800;text-decoration:none;white-space:nowrap;';
+      loginLink.style.display = 'none';
 
-      // Insert avatar next to it if not already present
+      // Insert avatar next to the dashboard link if not already present
       if (!document.getElementById('sq-idx-avatar')) {
         const avatar = document.createElement('div');
         avatar.id = 'sq-idx-avatar';
@@ -158,7 +161,7 @@
         avatar.title = rawName;
         avatar.style.cssText = 'width:32px;height:32px;border-radius:50%;background:#23e5db;color:#002f34;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex-shrink:0;cursor:default;';
         avatar.textContent = initial;
-        loginLink.insertAdjacentElement('afterend', avatar);
+        dashBtn.insertAdjacentElement('afterend', avatar);
       } else {
         document.getElementById('sq-idx-avatar').textContent = initial;
         document.getElementById('sq-idx-avatar').title = rawName;
@@ -167,9 +170,6 @@
       // Style & show logout link for dark header
       logoutLink.style.cssText = 'display:inline;color:rgba(255,255,255,.75);font-size:.82rem;font-weight:600;padding:7px 12px;border-radius:8px;text-decoration:none;cursor:pointer;';
       logoutLink.textContent   = 'Logout';
-
-      // Keep #dashBtn hidden (loginLink already serves as My Queues)
-      dashBtn.style.display = 'none';
     }
 
     /* ─── Pattern 8 – sector pages: .header-actions (desktop) ─── */

@@ -473,6 +473,13 @@ async function confirmJoin() {
     // and the customer's own tracking page can count down live, instead of
     // showing a static number until the next status change recalculates it.
     const etaMinutes = pendingDept.wait_minutes || pendingDept.avg_consult_minutes || 15;
+    const generatedTrackingToken = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+          const r = Math.random() * 16 | 0;
+          const v = c === 'x' ? r : ((r & 0x3) | 0x8);
+          return v.toString(16);
+        });
 
     const { data: newRow, error } = await sb.from('queues').insert({
       provider_id:      provider.id,
@@ -484,6 +491,7 @@ async function confirmJoin() {
       selected_service: pendingDept.name,
       service_duration: pendingDept.avg_consult_minutes || 15,
       status:           'waiting',
+      tracking_token:   generatedTrackingToken,
       joined_at:        new Date().toISOString(),
       estimated_time:   new Date(Date.now() + etaMinutes * 60000).toISOString()
     }).select('id, tracking_token').single();
@@ -515,7 +523,10 @@ async function confirmJoin() {
       waitMins = position * (pendingDept.avg_consult_minutes || 15);
     } catch (_) {}
 
-    const trackUrl = window.location.origin + '/patient-track.html?t=' + newRow.tracking_token;
+    const effectiveTrackingToken = newRow?.tracking_token || generatedTrackingToken;
+    const trackUrl = effectiveTrackingToken
+      ? (window.location.origin + '/patient-track.html?t=' + effectiveTrackingToken)
+      : '';
 
     const overlay = document.createElement('div');
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,47,52,.92);z-index:9999;display:flex;align-items:center;justify-content:center;padding:1.5rem;';
